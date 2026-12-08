@@ -57,11 +57,8 @@
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="rides" />
 
-        <!-- The live-location service (background-geolocation plugin) is only for this app, not other apps. -->
-        <service
-            android:name="com.equimaps.capacitor_background_geolocation.BackgroundGeolocationService"
-            android:exported="false"
-            tools:replace="android:exported" />
+        <!-- Beta: live location only while the app is open. Screen-off sharing (background-geolocation plugin and
+             its location service) returns in an update once Google has approved the app. -->
 
         <provider
             android:name="androidx.core.content.FileProvider"
