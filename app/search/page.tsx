@@ -16,6 +16,8 @@ import { kindFor } from "@/lib/cities";
 import { RouteAlertButton } from "@/components/carpool/RouteAlertButton";
 import { currentUser } from "@/lib/account";
 import { ROUTE_ALERT_DAYS } from "@/lib/routeAlerts";
+import { FavoriteButton } from "@/components/FavoriteButton";
+import { routeIsFavorite } from "@/lib/favorites";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Find a ride" };
@@ -28,6 +30,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   const date = str("date") && /^\d{4}-\d{2}-\d{2}$/.test(str("date")!) ? str("date")! : null;
   const kind = kindFor(str("kind"), from, to);
   const [rides, user] = await Promise.all([searchRides(from, to, date, kind), currentUser()]);
+  const routeSaved = from && to ? await routeIsFavorite(user?.id, encodePoint(from), encodePoint(to), kind) : false;
   // For the owner's analytics: which routes people look for, and which found nothing.
   if (from?.key && to?.key) after(() => trackSearch(from.name, to.name, kind, rides.length).catch(() => {}));
   const keep = (r: { pickupIdx: number; dropIdx: number }) => {
@@ -77,6 +80,16 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
             {date && <span className="font-semibold text-slate-500"> · {formatDate(date)}</span>}
             {kind === "intercity" && <span className="font-semibold text-slate-500"> · between cities</span>}
           </h1>
+          {from && to && (
+            <FavoriteButton
+              body={{ kind: "route", from: encodePoint(from), to: encodePoint(to), rideKind: kind }}
+              initial={routeSaved}
+              signedIn={!!user}
+              label="Save this route"
+              savedLabel="Route saved"
+              className="!bg-white !text-ink !ring-slate-200"
+            />
+          )}
           {(from || to) && <SearchMap from={from} to={to} routes={rides.slice(0, 8).map((r) => ({ points: r.points, line: r.line, highlight: [r.pickupIdx, r.dropIdx] as [number, number] }))} />}
           {rides.length ? (
             <ul className="space-y-3">

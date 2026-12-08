@@ -12,6 +12,8 @@ import { AccountButton } from "@/components/AccountButton";
 import { describeSchedule } from "@/lib/schedule";
 import { verifyMode } from "@/lib/verify";
 import { idGenderFor } from "@/lib/identity";
+import { FavoriteButton } from "@/components/FavoriteButton";
+import { favoriteState } from "@/lib/favorites";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +36,7 @@ export default async function RidePage({ params, searchParams }: PageProps<"/r/[
   const from = ride.points[0].name;
   const to = ride.points[ride.points.length - 1].name;
   const user = await currentUser();
+  const fav = await favoriteState(user?.id, slug);
   return (
     <div className="min-h-dvh">
       <TransportBanner />
@@ -57,6 +60,10 @@ export default async function RidePage({ params, searchParams }: PageProps<"/r/[
             {formatTime(ride.departTime)} · {describeSchedule(ride.schedule)}
             {ride.fare !== null && ride.fare > 0 ? ` · ${formatFare(ride.fare)} a seat for the whole way` : " · Free"}
           </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <FavoriteButton body={{ kind: "ride", slug }} initial={fav.ride} signedIn={!!user} label="Save ride" savedLabel="Ride saved" />
+            <FavoriteButton body={{ kind: "driver", slug }} initial={fav.driver} signedIn={!!user} label={`Save driver ${ride.driverName}`} savedLabel={`${ride.driverName} saved`} />
+          </div>
         </div>
       </header>
       <RideView

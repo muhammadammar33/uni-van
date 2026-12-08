@@ -169,6 +169,13 @@
       "when": 1796761754320,
       "tag": "0023_org_buses",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796762021396,
+      "tag": "0024_favorites",
+      "breakpoints": true
     }
   ]
 }

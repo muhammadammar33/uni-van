@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { TransportBanner } from "@/components/TransportBanner";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight, BadgeCheck, BellRing, Car, LogOut, Phone, Plus, Ticket } from "lucide-react";
+import { ArrowRight, BadgeCheck, BellRing, BusFront, Car, Heart, LogOut, Phone, Plus, Route, Ticket, UserRound } from "lucide-react";
+import { myFavorites } from "@/lib/favorites";
+import { transportFor } from "@/lib/transport";
 import { Logo } from "@/components/Logo";
 import { DeleteAccount } from "@/components/DeleteAccount";
 import { currentUser, myTrips, setupNeeded } from "@/lib/account";
@@ -27,7 +29,15 @@ const ID_LABEL: Record<string, string> = { none: "Not sent yet", pending: "Being
 export default async function MePage() {
   const u = await currentUser();
   if (!u) redirect("/signin?next=/me");
-  const [{ rides, bookings }, ident, unfinished, alerts] = await Promise.all([myTrips(u), u.phone ? identityByPhone(u.phone) : null, setupNeeded(u), myRouteAlerts(u.id)]);
+  const [{ rides, bookings }, ident, unfinished, alerts, favs, transport] = await Promise.all([
+    myTrips(u),
+    u.phone ? identityByPhone(u.phone) : null,
+    setupNeeded(u),
+    myRouteAlerts(u.id),
+    myFavorites(u.id),
+    transportFor(u.email),
+  ]);
+  const routeHref = (r: { from: string; to: string; kind: string }) => `/search?${new URLSearchParams({ from: r.from, to: r.to, ...(r.kind === "intercity" ? { kind: r.kind } : {}) })}`;
   const today = todayLocal();
   return (
     <div className="min-h-dvh pb-16">
@@ -154,6 +164,68 @@ export default async function MePage() {
                   </li>
                 );
               })}
+            </ul>
+          )}
+        </section>
+
+        {(transport.member.length > 0 || transport.driver.length > 0) && (
+          <Link href="/transport" className="card flex items-center gap-3">
+            <BusFront className="size-6 shrink-0 text-brand" />
+            <span className="min-w-0 flex-1">
+              <span className="block font-bold">My transport</span>
+              <span className="block truncate text-sm text-slate-500">
+                {transport.member[0] ? `${transport.member[0].org} · ${transport.member[0].bus?.name ?? "No bus yet"}` : `${transport.driver[0].org} · you drive ${transport.driver[0].name}`}
+              </span>
+            </span>
+            <ArrowRight className="size-4 text-slate-400" />
+          </Link>
+        )}
+
+        <section className="card">
+          <h2 className="flex items-center gap-2 font-bold">
+            <Heart className="size-5 text-brand" /> Favourites
+          </h2>
+          {favs.rides.length + favs.drivers.length + favs.routes.length === 0 ? (
+            <p className="mt-1 text-sm text-slate-500">Save rides, drivers and routes with the heart button to find them here in one tap.</p>
+          ) : (
+            <ul className="mt-3 divide-y divide-slate-100 text-sm">
+              {favs.rides.map((r) => (
+                <li key={`r${r.slug}`}>
+                  <Link href={`/r/${r.slug}`} className="flex items-center gap-3 py-2">
+                    <Car className="size-4 shrink-0 text-brand" />
+                    <span className="min-w-0 flex-1 truncate">
+                      <b>{r.from}</b> → <b>{r.to}</b> · {formatTime(r.departTime)}
+                      {r.status !== "active" && <span className="text-slate-500"> ({STATUS[r.status]?.[0] ?? r.status})</span>}
+                    </span>
+                    <ArrowRight className="size-4 text-slate-400" />
+                  </Link>
+                </li>
+              ))}
+              {favs.drivers.map((d, i) => (
+                <li key={`d${i}`} className="py-2">
+                  <div className="flex items-center gap-3">
+                    <UserRound className="size-4 shrink-0 text-brand" />
+                    <b className="flex-1">{d.name}</b>
+                    <span className="text-xs text-slate-500">{d.rides.length ? `${d.rides.length} live ride${d.rides.length === 1 ? "" : "s"}` : "No live rides now"}</span>
+                  </div>
+                  {d.rides.map((r) => (
+                    <Link key={r.slug} href={`/r/${r.slug}`} className="ml-7 block truncate py-0.5 text-brand underline">
+                      {r.from} → {r.to} · {formatTime(r.departTime)}
+                    </Link>
+                  ))}
+                </li>
+              ))}
+              {favs.routes.map((r, i) => (
+                <li key={`t${i}`}>
+                  <Link href={routeHref(r)} className="flex items-center gap-3 py-2">
+                    <Route className="size-4 shrink-0 text-brand" />
+                    <span className="min-w-0 flex-1 truncate">
+                      <b>{r.fromName}</b> → <b>{r.toName}</b>
+                    </span>
+                    <span className="text-xs text-brand">Search</span>
+                  </Link>
+                </li>
+              ))}
             </ul>
           )}
         </section>

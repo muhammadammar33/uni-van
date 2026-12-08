@@ -676,3 +676,32 @@ export const routeAlerts = pgTable(
   (t) => [index("route_alerts_user_idx").on(t.userId), index("route_alerts_kind_idx").on(t.kind, t.expiresAt)],
 );
 export type RouteAlert = typeof routeAlerts.$inferSelect;
+
+/**
+ * A signed-in person's favourites: a carpool ride, a driver (all their rides), or a route search (from → to).
+ * `key` makes each one unique: the ride id, the driver's phone, or "kind|from|to" place codes.
+ */
+export const favorites = pgTable(
+  "favorites",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<"ride" | "driver" | "route">().notNull(),
+    key: text("key").notNull(),
+    rideId: integer("ride_id").references(() => rides.id, { onDelete: "cascade" }),
+    /** Drivers: their phone (never sent to the browser) and first name. */
+    driverPhone: text("driver_phone"),
+    driverName: text("driver_name"),
+    /** Routes: the search's own place codes and names, and city / between cities. */
+    rideKind: rideKindEnum("ride_kind"),
+    fromCode: text("from_code"),
+    toCode: text("to_code"),
+    fromName: text("from_name"),
+    toName: text("to_name"),
+    createdAt,
+  },
+  (t) => [uniqueIndex("favorites_user_kind_key_uq").on(t.userId, t.kind, t.key), index("favorites_user_idx").on(t.userId)],
+);
+export type Favorite = typeof favorites.$inferSelect;
