@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { TransportBanner } from "@/components/TransportBanner";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowRight, BadgeCheck, BellRing, Car, LogOut, Phone, Plus, Ticket } from "lucide-react";
@@ -30,6 +31,7 @@ export default async function MePage() {
   const today = todayLocal();
   return (
     <div className="min-h-dvh pb-16">
+      <TransportBanner />
       <header className="bg-hero px-4 pb-16 pt-4 text-white">
         <div className="mx-auto max-w-2xl">
           <Link href="/" aria-label="Home">

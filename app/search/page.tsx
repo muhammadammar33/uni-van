@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { TransportBanner } from "@/components/TransportBanner";
 import Link from "next/link";
 import { AccountButton } from "@/components/AccountButton";
 import { ArrowLeft, Car } from "lucide-react";
@@ -41,6 +42,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
 
   return (
     <div className="min-h-dvh">
+      <TransportBanner />
       <header className="bg-hero px-4 pb-6 pt-4 text-white">
         <div className="mx-auto flex max-w-5xl items-center gap-3">
           <Link href="/" aria-label="Home">

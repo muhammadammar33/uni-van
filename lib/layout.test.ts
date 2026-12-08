@@ -108,17 +108,18 @@ test("rule 'none' ignores reserved seats and neighbours, but not taken seats", (
 
 import { parseCsv, readRiderRows } from "./riders";
 
-test("rider list: loose headers, Pakistani phones, problems per row", () => {
+test("member list: loose headers, email, bus, optional phone, problems per row", () => {
   const table = parseCsv(
-    'Student Name,Mobile No,Sex,Roll Number,Programme\n"Khan, Ayesha",0300-1234567,F,21-CS-01,BSCS\nAli Raza,+92 301 7654321,male,,\n,0300 1111111,M,,\nSana,12345,F,,\nHamza,03017654321,M,,\n',
+    'Student Name,Gmail,Van No,Mobile No,Sex,Roll Number,Programme\n"Khan, Ayesha",Ayesha.Khan@Gmail.com,Bus 4,0300-1234567,F,21-CS-01,BSCS\nAli Raza,ali@nust.edu.pk,,,male,,\n,x@gmail.com,,,M,,\nSana,not-an-email,,,F,,\nHamza,ayesha.khan@gmail.com,,,M,,\nBilal,b@gmail.com,,12345,M,,\n',
   );
   const { riders, problems, missing } = readRiderRows(table);
   assert.deepEqual(missing, []);
   assert.equal(riders.length, 2);
-  assert.deepEqual(riders[0], { name: "Khan, Ayesha", phone: "923001234567", gender: "female", refNo: "21-CS-01", groupName: "BSCS", stop: null });
-  assert.deepEqual(problems.map((p) => p.row), [4, 5, 6]);
-  assert.match(problems[2].message, /Same phone as row 3/);
-  assert.deepEqual(readRiderRows([["Name", "Email"]]).missing, ["Phone", "Gender"]);
+  assert.deepEqual(riders[0], { name: "Khan, Ayesha", email: "ayesha.khan@gmail.com", bus: "Bus 4", phone: "923001234567", gender: "female", refNo: "21-CS-01", groupName: "BSCS", stop: null });
+  assert.equal(riders[1].phone, null);
+  assert.deepEqual(problems.map((p) => p.row), [4, 5, 6, 7]);
+  assert.match(problems[2].message, /Same email as row 2/);
+  assert.deepEqual(readRiderRows([["Name", "Phone"]]).missing, ["Email", "Gender"]);
 });
 
 test("date ranges", () => {

@@ -1,7 +1,7 @@
 "use server";
 
 import bcrypt from "bcryptjs";
-import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { and, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
@@ -13,7 +13,7 @@ import { safeNext } from "@/lib/userSession";
 import { busLayout, GENDERS, hiaceLayout, layoutConflicts, MAX_FARE, parseLayout, type Layout } from "@/lib/layout";
 import { ORG_TYPES, orgInfo, slugify } from "@/lib/orgTypes";
 import { bump, clientKey, isLimited } from "@/lib/rateLimit";
-import { readRiderRows } from "@/lib/riders";
+import { cleanEmail, readRiderRows } from "@/lib/riders";
 import { bookSeat, BookingError, loadTrip, markBooking, newDriverToken, newSlug, takenSeats } from "@/lib/trips";
 
 export type FormState = { error?: string; ok?: string } | undefined;
@@ -525,8 +525,10 @@ export async function setBookingFlag(tripId: number, bookingId: number, field: "
 
 const riderSchema = z.object({
   name: z.string().trim().min(2, "Enter the name").max(80),
+  email: z.string().trim().max(254),
   phone: z.string().trim().max(30),
   gender: z.enum(GENDERS, "Choose male or female"),
+  busId: z.string().trim().max(12).optional().default(""),
   refNo: z.string().trim().max(40),
   groupName: z.string().trim().max(80),
   stop: z.string().trim().max(80),
@@ -536,22 +538,31 @@ export async function saveRider(id: number | null, _: FormState, form: FormData)
   const { org } = await requireOrg();
   const parsed = riderSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
-  const phone = normalizePhone(parsed.data.phone);
-  if (!phone) return { error: "Enter a valid phone number, e.g. 0300 1234567" };
+  const email = cleanEmail(parsed.data.email);
+  if (!email) return { error: "Enter the email they sign in with (Google), e.g. name@gmail.com" };
+  const phone = parsed.data.phone ? normalizePhone(parsed.data.phone) : null;
+  if (parsed.data.phone && !phone) return { error: "Enter a valid phone number, e.g. 0300 1234567, or leave it empty" };
+  const database = requireDb();
+  const busId = Number(parsed.data.busId) || null;
+  if (busId) {
+    const [bus] = await database.select({ id: s.buses.id }).from(s.buses).where(and(eq(s.buses.id, busId), eq(s.buses.orgId, org.id)));
+    if (!bus) return { error: "Choose one of your buses" };
+  }
   const values = {
     name: parsed.data.name,
+    email,
     phone,
+    busId,
     gender: parsed.data.gender,
     refNo: parsed.data.refNo || null,
     groupName: parsed.data.groupName || null,
     stop: parsed.data.stop || null,
   };
-  const database = requireDb();
   const [dupe] = await database
     .select({ id: s.riders.id, name: s.riders.name })
     .from(s.riders)
-    .where(and(eq(s.riders.orgId, org.id), eq(s.riders.phone, phone)));
-  if (dupe && dupe.id !== id) return { error: `${dupe.name} is already registered with this phone number.` };
+    .where(and(eq(s.riders.orgId, org.id), phone ? or(eq(s.riders.email, email), eq(s.riders.phone, phone)) : eq(s.riders.email, email)));
+  if (dupe && dupe.id !== id) return { error: `${dupe.name} is already registered with this email or phone number.` };
   if (id) await database.update(s.riders).set(values).where(and(eq(s.riders.id, id), eq(s.riders.orgId, org.id)));
   else await database.insert(s.riders).values({ ...values, orgId: org.id });
   revalidatePath("/admin/riders");
@@ -575,33 +586,59 @@ export async function deleteRider(id: number) {
   revalidatePath("/admin/riders");
 }
 
-export type ImportResult = { added: number; updated: number; problems: { row: number; message: string }[] } | { error: string };
+export type ImportResult = { added: number; updated: number; buses: number; problems: { row: number; message: string }[] } | { error: string };
 
 /**
- * Imports a spreadsheet (already read into rows in the browser). Riders are matched by phone: new phones are
- * added, known phones updated. Nothing is deleted.
+ * Imports a spreadsheet (already read into rows in the browser). Members are matched by email: new emails are
+ * added, known ones updated (bus, stop, phone...). Buses named in the Bus column are created if new. Nothing is
+ * deleted.
  */
 export async function importRiders(table: unknown[][]): Promise<ImportResult> {
   const { org } = await requireOrg();
   if (!Array.isArray(table) || table.length > 20001) return { error: "The file is too large (20,000 rows at most)." };
   const { riders, problems, missing } = readRiderRows(table);
   if (missing.length) return { error: `Missing column${missing.length > 1 ? "s" : ""}: ${missing.join(", ")}. Download the template to see the layout.` };
-  if (!riders.length) return { added: 0, updated: 0, problems };
+  if (!riders.length) return { added: 0, updated: 0, buses: 0, problems };
   const database = requireDb();
+  // Buses by name (case and spacing don't matter); new names become new buses.
+  const key = (n: string) => n.toLowerCase().replace(/\s+/g, " ").trim();
+  const have = await database.select({ id: s.buses.id, name: s.buses.name }).from(s.buses).where(eq(s.buses.orgId, org.id));
+  const busIds = new Map(have.map((b) => [key(b.name), b.id]));
+  const newNames = [...new Map(riders.filter((r) => r.bus && !busIds.has(key(r.bus))).map((r) => [key(r.bus!), r.bus!])).values()];
+  if (have.length + newNames.length > 500) return { error: "That's more than 500 buses. Check the Bus column." };
+  if (newNames.length) {
+    const made = await database.insert(s.buses).values(newNames.map((name) => ({ orgId: org.id, name }))).onConflictDoNothing().returning({ id: s.buses.id, name: s.buses.name });
+    for (const b of made) busIds.set(key(b.name), b.id);
+  }
+  // Phones must stay unique in the organisation: a phone already used by another email is left out.
+  const phones = riders.map((r) => r.phone).filter((p): p is string => !!p);
+  const phoneOwners = phones.length
+    ? await database.select({ phone: s.riders.phone, email: s.riders.email }).from(s.riders).where(and(eq(s.riders.orgId, org.id), inArray(s.riders.phone, phones)))
+    : [];
+  const ownerOf = new Map(phoneOwners.map((p) => [p.phone, p.email]));
   const existing = await database
-    .select({ phone: s.riders.phone })
+    .select({ email: s.riders.email })
     .from(s.riders)
-    .where(and(eq(s.riders.orgId, org.id), inArray(s.riders.phone, riders.map((r) => r.phone))));
-  const known = new Set(existing.map((e) => e.phone));
-  for (let i = 0; i < riders.length; i += 500) {
+    .where(and(eq(s.riders.orgId, org.id), inArray(s.riders.email, riders.map((r) => r.email))));
+  const known = new Set(existing.map((e) => e.email));
+  const rows = riders.map(({ bus, ...r }) => ({
+    ...r,
+    phone: r.phone && ownerOf.has(r.phone) && ownerOf.get(r.phone) !== r.email ? null : r.phone,
+    busId: bus ? (busIds.get(key(bus)) ?? null) : null,
+    orgId: org.id,
+    active: true,
+  }));
+  for (let i = 0; i < rows.length; i += 500) {
     await database
       .insert(s.riders)
-      .values(riders.slice(i, i + 500).map((r) => ({ ...r, orgId: org.id, active: true })))
+      .values(rows.slice(i, i + 500))
       .onConflictDoUpdate({
-        target: [s.riders.orgId, s.riders.phone],
+        target: [s.riders.orgId, s.riders.email],
         set: {
           name: sql`excluded.name`,
           gender: sql`excluded.gender`,
+          phone: sql`coalesce(excluded.phone, ${s.riders.phone})`,
+          busId: sql`coalesce(excluded.bus_id, ${s.riders.busId})`,
           refNo: sql`excluded.ref_no`,
           groupName: sql`excluded.group_name`,
           stop: sql`excluded.stop`,
@@ -610,6 +647,7 @@ export async function importRiders(table: unknown[][]): Promise<ImportResult> {
       });
   }
   revalidatePath("/admin/riders");
-  const updated = riders.filter((r) => known.has(r.phone)).length;
-  return { added: riders.length - updated, updated, problems };
+  revalidatePath("/admin/buses");
+  const updated = riders.filter((r) => known.has(r.email)).length;
+  return { added: riders.length - updated, updated, buses: newNames.length, problems };
 }

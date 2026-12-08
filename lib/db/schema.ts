@@ -47,8 +47,12 @@ export const riders = pgTable(
     id: serial("id").primaryKey(),
     orgId: integer("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
-    /** Digits with country code; how a rider identifies themselves when booking. */
-    phone: text("phone").notNull(),
+    /** Digits with country code; optional now that members sign in with Google (their email). */
+    phone: text("phone"),
+    /** Lower-case email the member signs in with (Google); how Hamsafar recognises them. */
+    email: text("email"),
+    /** The bus or van they're assigned to. */
+    busId: integer("bus_id").references(() => buses.id, { onDelete: "set null" }),
     gender: genderEnum("gender").notNull(),
     /** Roll number / employee ID. When set, the rider must give it with their phone to book. */
     refNo: text("ref_no"),
@@ -59,7 +63,49 @@ export const riders = pgTable(
     active: boolean("active").default(true).notNull(),
     createdAt,
   },
-  (t) => [uniqueIndex("riders_org_phone_uq").on(t.orgId, t.phone), index("riders_org_idx").on(t.orgId)],
+  (t) => [
+    uniqueIndex("riders_org_phone_uq").on(t.orgId, t.phone),
+    uniqueIndex("riders_org_email_uq").on(t.orgId, t.email),
+    index("riders_org_idx").on(t.orgId),
+    index("riders_email_idx").on(t.email),
+  ],
+);
+
+/** A stop on a bus's route, with the morning pickup time there ("HH:MM", optional). */
+export type BusStop = { name: string; time: string | null };
+
+/** An organisation's bus or van ("Bus 4", "LEB-1234"): its driver, stops and times. Members are assigned to one. */
+export const buses = pgTable(
+  "buses",
+  {
+    id: serial("id").primaryKey(),
+    orgId: integer("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    driverName: text("driver_name"),
+    driverPhone: text("driver_phone"),
+    /** Lower-case email the driver signs in with (Google) to see who's coming. */
+    driverEmail: text("driver_email"),
+    /** Local "HH:MM": leaves the first stop in the morning / leaves the campus or office in the evening. */
+    morningTime: text("morning_time"),
+    eveningTime: text("evening_time"),
+    stops: jsonb("stops").$type<BusStop[]>().default([]).notNull(),
+    notes: text("notes"),
+    createdAt,
+  },
+  (t) => [uniqueIndex("buses_org_name_uq").on(t.orgId, t.name), index("buses_driver_email_idx").on(t.driverEmail)],
+);
+
+/** A member's answer for a day: coming or not (no row = coming). */
+export const busAttendance = pgTable(
+  "bus_attendance",
+  {
+    riderId: integer("rider_id").notNull().references(() => riders.id, { onDelete: "cascade" }),
+    /** "YYYY-MM-DD" */
+    date: text("date").notNull(),
+    coming: boolean("coming").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.riderId, t.date] })],
 );
 
 /** Saved seating plans (a Hiace, a Coaster...) that trips copy their layout from. */
@@ -149,6 +195,7 @@ export type Organization = typeof organizations.$inferSelect;
 export type Rider = typeof riders.$inferSelect;
 export type Trip = typeof trips.$inferSelect;
 export type Stop = typeof stops.$inferSelect;
+export type Bus = typeof buses.$inferSelect;
 export type Booking = typeof bookings.$inferSelect;
 
 /* ---------- Carpool ---------- */

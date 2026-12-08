@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { TransportBanner } from "@/components/TransportBanner";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { RideForm } from "@/components/carpool/RideForm";
@@ -26,6 +27,7 @@ export default async function OfferPage({ searchParams }: PageProps<"/offer">) {
   const idGender = id && id.driverStatus !== "none" && id.driverStatus !== "rejected" ? id.gender : null;
   return (
     <div className="min-h-dvh pb-16">
+      <TransportBanner />
       <header className="bg-hero px-4 pb-16 pt-4 text-white">
         <div className="mx-auto max-w-2xl">
           <div className="flex items-center justify-between gap-3">

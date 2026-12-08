@@ -23,7 +23,11 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   const items: NavItem[] = [];
   if (org) {
     items.push({ href: "/admin", label: "Trips", icon: "trips" }, { href: "/admin/vehicles", label: "Vehicles", icon: "vehicles" });
-    if (orgInfo(org.type).roster) items.push({ href: "/admin/riders", label: orgInfo(org.type).riders.replace(/^./, (c) => c.toUpperCase()), icon: "riders" });
+    if (orgInfo(org.type).roster)
+      items.push(
+        { href: "/admin/buses", label: "Buses", icon: "buses" },
+        { href: "/admin/riders", label: orgInfo(org.type).riders.replace(/^./, (c) => c.toUpperCase()), icon: "riders" },
+      );
     items.push({ href: "/admin/account", label: "Team", icon: "team" });
   }
   if (admin.role === "super")

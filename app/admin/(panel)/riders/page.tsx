@@ -32,6 +32,7 @@ export default async function RidersPage({ searchParams }: PageProps<"/admin/rid
     q
       ? or(
           ilike(s.riders.name, likeTerm(q)),
+          ilike(s.riders.email, likeTerm(q)),
           ilike(s.riders.refNo, likeTerm(q)),
           ilike(s.riders.groupName, likeTerm(q)),
           ilike(s.riders.stop, likeTerm(q)),
@@ -39,13 +40,15 @@ export default async function RidersPage({ searchParams }: PageProps<"/admin/rid
         )
       : undefined,
   );
-  const [riders, [{ total }], stats, editing] = await Promise.all([
+  const [riders, [{ total }], stats, editing, buses] = await Promise.all([
     db
       .select({
         rider: s.riders,
         trips: sql<number>`(select count(*)::int from ${s.bookings} where ${s.bookings.riderId} = ${s.riders.id})`,
+        bus: s.buses.name,
       })
       .from(s.riders)
+      .leftJoin(s.buses, eq(s.buses.id, s.riders.busId))
       .where(filter)
       .orderBy(asc(s.riders.name))
       .limit(PAGE)
@@ -57,6 +60,7 @@ export default async function RidersPage({ searchParams }: PageProps<"/admin/rid
       .where(eq(s.riders.orgId, org.id))
       .groupBy(s.riders.gender, s.riders.active),
     editId ? db.select().from(s.riders).where(and(eq(s.riders.id, editId), eq(s.riders.orgId, org.id))) : Promise.resolve([]),
+    db.select({ id: s.buses.id, name: s.buses.name }).from(s.buses).where(eq(s.buses.orgId, org.id)).orderBy(asc(s.buses.name)),
   ]);
   const sum = (f: (r: (typeof stats)[number]) => boolean) => stats.filter(f).reduce((a, r) => a + r.n, 0);
   const all = sum(() => true);
@@ -113,12 +117,15 @@ export default async function RidersPage({ searchParams }: PageProps<"/admin/rid
           <RiderForm
             key={edit?.id ?? "new"}
             labels={labels}
+            buses={buses}
             initial={
               edit
                 ? {
                     id: edit.id,
                     name: edit.name,
-                    phone: displayPhone(edit.phone),
+                    email: edit.email ?? "",
+                    busId: edit.busId,
+                    phone: edit.phone ? displayPhone(edit.phone) : "",
                     gender: edit.gender,
                     refNo: edit.refNo ?? "",
                     groupName: edit.groupName ?? "",
@@ -145,7 +152,7 @@ export default async function RidersPage({ searchParams }: PageProps<"/admin/rid
       ) : (
         <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white">
           <ul className="divide-y divide-slate-100">
-            {riders.map(({ rider: r, trips }) => (
+            {riders.map(({ rider: r, trips, bus }) => (
               <li key={r.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm ${r.active ? "" : "opacity-50"}`}>
                 <GenderIcon gender={r.gender} className={`size-4 shrink-0 ${r.gender === "female" ? "text-female" : "text-male"}`} />
                 <div className="min-w-0 flex-1">
@@ -153,7 +160,7 @@ export default async function RidersPage({ searchParams }: PageProps<"/admin/rid
                     {r.name} {!r.active && <span className="text-xs font-normal text-slate-500">(switched off)</span>}
                   </div>
                   <div className="truncate text-xs text-slate-500">
-                    {[displayPhone(r.phone), r.refNo, r.groupName, r.stop].filter(Boolean).join(" · ")}
+                    {[r.email, bus, r.phone ? displayPhone(r.phone) : null, r.refNo, r.groupName, r.stop].filter(Boolean).join(" · ")}
                   </div>
                 </div>
                 <span className="text-xs text-slate-400" title="Seats booked so far">

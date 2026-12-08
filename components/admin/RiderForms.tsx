@@ -7,9 +7,9 @@ import { keepFields } from "@/lib/keepFields";
 import { parseCsv, readRiderRows } from "@/lib/riders";
 
 type Labels = { rider: string; riders: string; refLabel: string; groupLabel: string };
-export type RiderInitial = { id: number; name: string; phone: string; gender: "male" | "female"; refNo: string; groupName: string; stop: string };
+export type RiderInitial = { id: number; name: string; email: string; phone: string; busId: number | null; gender: "male" | "female"; refNo: string; groupName: string; stop: string };
 
-export function RiderForm({ labels, initial, onDone }: { labels: Labels; initial?: RiderInitial; onDone?: () => void }) {
+export function RiderForm({ labels, initial, buses, onDone }: { labels: Labels; initial?: RiderInitial; buses: { id: number; name: string }[]; onDone?: () => void }) {
   const ref = useRef<HTMLFormElement>(null);
   const [state, action, pending] = useActionState(async (prev: FormState, form: FormData) => {
     const res = await saveRider(initial?.id ?? null, prev, form);
@@ -21,7 +21,16 @@ export function RiderForm({ labels, initial, onDone }: { labels: Labels; initial
     <form ref={ref} onSubmit={keepFields(action)} className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
         <input name="name" required placeholder="Full name" className="input" defaultValue={initial?.name} aria-label="Full name" />
-        <input name="phone" required type="tel" placeholder="Phone, e.g. 0300 1234567" className="input" defaultValue={initial?.phone} aria-label="Phone" />
+        <input name="email" required type="email" placeholder="Email they sign in with (Google)" className="input" defaultValue={initial?.email} aria-label="Email" />
+        <select name="busId" className="input" defaultValue={initial?.busId ?? ""} aria-label="Bus or van">
+          <option value="">Bus / van: not assigned</option>
+          {buses.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.name}
+            </option>
+          ))}
+        </select>
+        <input name="phone" type="tel" placeholder="Phone (optional), e.g. 0300 1234567" className="input" defaultValue={initial?.phone} aria-label="Phone" />
         <select name="gender" required className="input" defaultValue={initial?.gender ?? ""} aria-label="Gender">
           <option value="" disabled>
             Gender…
@@ -87,11 +96,12 @@ export function RiderImport({ labels }: { labels: Labels }) {
       <div className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">
         <p className="font-semibold text-slate-700">How the file should look</p>
         <p className="mt-1">
-          First row: column names. Needed: <b>Name</b>, <b>Phone</b>, <b>Gender</b> (Male / Female, or M / F). Optional: <b>{labels.refLabel}</b>,{" "}
-          <b>{labels.groupLabel}</b>, <b>Stop</b>. Common names like &ldquo;Mobile No&rdquo;, &ldquo;Sex&rdquo; or &ldquo;Roll Number&rdquo; are understood.
+          First row: column names. Needed: <b>Name</b>, <b>Email</b> (the Google account they sign in with), <b>Gender</b> (Male / Female, or M / F).
+          Optional: <b>Bus</b> (bus or van number; new ones are created), <b>{labels.refLabel}</b>, <b>Stop</b>, <b>Phone</b>, <b>{labels.groupLabel}</b>.
+          Common names like &ldquo;Gmail&rdquo;, &ldquo;Van No&rdquo;, &ldquo;Sex&rdquo; or &ldquo;Roll Number&rdquo; are understood.
         </p>
         <p className="mt-1">
-          {labels.riders.replace(/^./, (c) => c.toUpperCase())} already on the list (same phone) are updated, new ones are added, nobody is deleted.
+          {labels.riders.replace(/^./, (c) => c.toUpperCase())} already on the list (same email) are updated, new ones are added, nobody is deleted.
         </p>
       </div>
 
@@ -171,7 +181,7 @@ export function RiderImport({ labels }: { labels: Labels }) {
       {result && !("error" in result) && (
         <div className="rounded-2xl bg-emerald-50 p-4 text-sm text-emerald-900">
           <p className="flex items-center gap-2 font-semibold">
-            <CircleCheckBig className="size-5" /> Done: {result.added} added, {result.updated} updated
+            <CircleCheckBig className="size-5" /> Done: {result.added} added, {result.updated} updated{result.buses ? `, ${result.buses} new bus${result.buses === 1 ? "" : "es"}` : ""}
             {result.problems.length ? `, ${result.problems.length} skipped` : ""}.
           </p>
           <ProblemList problems={result.problems} />

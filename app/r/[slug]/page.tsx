@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { TransportBanner } from "@/components/TransportBanner";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight } from "lucide-react";
@@ -35,6 +36,7 @@ export default async function RidePage({ params, searchParams }: PageProps<"/r/[
   const user = await currentUser();
   return (
     <div className="min-h-dvh">
+      <TransportBanner />
       <header className="bg-hero px-4 pb-16 pt-4 text-white">
         <div className="mx-auto max-w-2xl">
           <div className="flex items-center gap-3">
